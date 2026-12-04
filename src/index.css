@@ -13,6 +13,19 @@
   --friday: #d1f6ff;
   --saturday: #e0ffe9;
   --none: #ffdada;
+  /* Page and per-mode tokens from the Figma Light/Dark mode designs. Controls
+     (name field, Dela button, slider thumb) stay light in both modes. */
+  color-scheme: light dark;
+  --page-bg: #ffffff;
+  --page-fg: #0a0a0a;
+  --results-fg: #000000;
+  --friday-fill: #3a4548;
+  --saturday-fill: #434f46;
+  --slider-track: #f5f5f5;
+  --badge-bg: #f5f5f5;
+  --badge-fg: #0a0a0a;
+  --vote-bg: #171717;
+  --vote-fg: #fafafa;
   --radius-card: 20px;
   --radius-lg: 10px;
   --radius-md: 8px;
@@ -22,6 +35,30 @@
   /* Fat Kat is the design's display face; Bagel Fat One is the free stand-in. */
   --display: "Fat Kat", "Bagel Fat One", var(--sans);
   --script: Inspiration, cursive;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-bg: #000000;
+    --page-fg: #ffffff;
+    --card-foreground: #ffffff;
+    --results-fg: #ffffff;
+    --friday: #3a4548;
+    --saturday: #434f46;
+    --none: #5e4b4b;
+    --friday-fill: #d1f6ff;
+    --saturday-fill: #e0ffe9;
+    --slider-track: #0a0a0a;
+    --badge-bg: #0a0a0a;
+    --badge-fg: #ffffff;
+    --vote-bg: #f5f5f5;
+    --vote-fg: #0a0a0a;
+  }
+
+  .button:focus-visible,
+  .slider-label:focus-visible {
+    outline-color: var(--page-fg);
+  }
 }
 
 *,
@@ -39,8 +76,8 @@ body,
 
 body {
   font-family: var(--sans);
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--page-bg);
+  color: var(--page-fg);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -58,7 +95,7 @@ input {
   gap: 20px;
   min-height: 100svh;
   padding-top: 20px;
-  background: var(--background);
+  background: var(--page-bg);
 }
 
 .masthead {
@@ -185,18 +222,18 @@ input {
 }
 
 .card-friday {
+  --fill: var(--friday-fill);
   background: var(--friday);
 }
 
 .card-saturday {
+  --fill: var(--saturday-fill);
   background: var(--saturday);
 }
 
 .card-none {
-  justify-content: center;
   gap: 16px;
   padding: 16px;
-  border: 1px solid var(--border);
   background: var(--none);
 }
 
@@ -209,10 +246,6 @@ input {
 
 .card-title strong {
   font-weight: 600;
-}
-
-.card-title-medium {
-  font-weight: 500;
 }
 
 .slider-section {
@@ -230,8 +263,8 @@ input {
   border-radius: 9999px;
   background: linear-gradient(
     to right,
-    var(--primary) var(--pct),
-    var(--muted) var(--pct)
+    var(--fill, var(--primary)) var(--pct),
+    var(--slider-track) var(--pct)
   );
   outline: none;
 }
@@ -281,7 +314,7 @@ input {
 }
 
 .slider-label.is-selected {
-  color: var(--foreground);
+  color: var(--card-foreground);
   font-weight: 500;
 }
 
@@ -305,8 +338,8 @@ input {
   min-height: 22px;
   padding: 2px 10px;
   border-radius: var(--radius-lg);
-  background: var(--secondary);
-  color: var(--secondary-foreground);
+  background: var(--badge-bg);
+  color: var(--badge-fg);
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
@@ -323,8 +356,8 @@ input {
   padding: 8px 16px;
   border: 0;
   border-radius: var(--radius-lg);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--vote-bg);
+  color: var(--vote-fg);
   box-shadow: var(--shadow-btn);
   font-size: 14px;
   font-weight: 500;
@@ -383,7 +416,7 @@ input {
   min-height: 683px;
   padding: 40px 16px;
   overflow: hidden;
-  color: #000;
+  color: var(--results-fg);
   text-align: center;
 }
 

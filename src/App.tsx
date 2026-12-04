@@ -295,7 +295,7 @@ function App() {
 
           {unavailable.length > 0 ? (
             <article className="card card-none">
-              <h2 className="card-title card-title-medium">
+              <h2 className="card-title">
                 Jag kan inte spela alls i helgen
               </h2>
               <div className="badge-row" aria-label="Kan inte spela">
