@@ -96,6 +96,7 @@ function App() {
     () => (result.type === "waiting" ? [] : dayVotes(people, result.type)),
     [people, result.type],
   );
+  const unavailable = unavailableVoters(people);
   const resultKey = JSON.stringify([result.type, winningVotes]);
 
   // Render the share image ahead of time so the share sheet can open straight
@@ -292,18 +293,20 @@ function App() {
             );
           })}
 
-          <article className="card card-none">
-            <h2 className="card-title card-title-medium">
-              Jag kan inte spela alls i helgen
-            </h2>
-            <div className="badge-row" aria-label="Kan inte spela">
-              {unavailableVoters(people).map((voter) => (
-                <span className="badge" key={`unavailable-${voter}`}>
-                  {voter}
-                </span>
-              ))}
-            </div>
-          </article>
+          {unavailable.length > 0 ? (
+            <article className="card card-none">
+              <h2 className="card-title card-title-medium">
+                Jag kan inte spela alls i helgen
+              </h2>
+              <div className="badge-row" aria-label="Kan inte spela">
+                {unavailable.map((voter) => (
+                  <span className="badge" key={`unavailable-${voter}`}>
+                    {voter}
+                  </span>
+                ))}
+              </div>
+            </article>
+          ) : null}
         </div>
 
         <button
