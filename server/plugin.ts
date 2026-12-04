@@ -1,18 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connect, Plugin } from "vite";
-import {
-  isDay,
-  isLikelihood,
-  normalizeName,
-  type StoredVotes,
-} from "../src/votes.ts";
-import {
-  applyDayVote,
-  applyRemoveDayVote,
-  applyRemoveUnavailable,
-  applyUnavailableVote,
-  getVotes,
-} from "./store.ts";
+import { isDayChoice, normalizeName, type StoredVotes } from "../src/votes.ts";
+import { applyVote, getVotes } from "./store.ts";
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -60,10 +49,10 @@ export async function handleVotesRequest(
       return true;
     }
 
-    if (req.method === "POST" && url === "/api/votes/day") {
+    if (req.method === "POST" && url === "/api/votes") {
       const body = await parseJsonBody(req);
       const name = typeof body.name === "string" ? normalizeName(body.name) : "";
-      if (!name || !isDay(body.day) || !isLikelihood(body.likelihood)) {
+      if (!name || !isDayChoice(body.friday) || !isDayChoice(body.saturday)) {
         sendJson(res, 400, { error: "Ogiltig röst." });
         return true;
       }
@@ -71,44 +60,8 @@ export async function handleVotesRequest(
       sendJson(
         res,
         200,
-        peopleResponse(await applyDayVote(name, body.day, body.likelihood)),
+        peopleResponse(await applyVote(name, body.friday, body.saturday)),
       );
-      return true;
-    }
-
-    if (req.method === "DELETE" && url === "/api/votes/day") {
-      const body = await parseJsonBody(req);
-      const name = typeof body.name === "string" ? normalizeName(body.name) : "";
-      if (!name || !isDay(body.day)) {
-        sendJson(res, 400, { error: "Ogiltig röst." });
-        return true;
-      }
-
-      sendJson(res, 200, peopleResponse(await applyRemoveDayVote(name, body.day)));
-      return true;
-    }
-
-    if (req.method === "POST" && url === "/api/votes/unavailable") {
-      const body = await parseJsonBody(req);
-      const name = typeof body.name === "string" ? normalizeName(body.name) : "";
-      if (!name) {
-        sendJson(res, 400, { error: "Ogiltig röst." });
-        return true;
-      }
-
-      sendJson(res, 200, peopleResponse(await applyUnavailableVote(name)));
-      return true;
-    }
-
-    if (req.method === "DELETE" && url === "/api/votes/unavailable") {
-      const body = await parseJsonBody(req);
-      const name = typeof body.name === "string" ? normalizeName(body.name) : "";
-      if (!name) {
-        sendJson(res, 400, { error: "Ogiltig röst." });
-        return true;
-      }
-
-      sendJson(res, 200, peopleResponse(await applyRemoveUnavailable(name)));
       return true;
     }
 

@@ -1,50 +1,55 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { fetchPeople, submitVote } from "./api";
+import { claimDeviceName, readDeviceName } from "./deviceName";
+import Results from "./Results";
+import { renderImage, shareImage } from "./share";
 import {
-  fetchPeople,
-  submitDayVote,
-  submitRemoveDayVote,
-  submitRemoveUnavailable,
-  submitUnavailableVote,
-} from "./api";
-import {
+  choiceFromSlider,
+  choicesFor,
+  DAY_CHOICE_LABELS,
+  DAY_CHOICES,
   dayVotes,
   fillPercentFromSlider,
-  findPerson,
   formatDayBadge,
-  hasDayVote,
-  hasUnavailableVote,
-  likelihoodFromSlider,
-  LIKELIHOOD_LABELS,
-  LIKELIHOOD_OPTIONS,
   normalizeName,
-  sliderFromLikelihood,
+  sliderFromChoice,
   SLIDER_MAX,
   tally,
   unavailableVoters,
+  weekendDateLabel,
+  weekId,
   type Day,
   type Person,
 } from "./votes";
 
-const DAYS: {
-  id: Day;
-  title: string;
-  subtitle: string;
-}[] = [
-  { id: "friday", title: "🎮 Fredag", subtitle: "Jag kan spela på fredag" },
-  { id: "saturday", title: "🎮 Lördag", subtitle: "Jag kan spela på lördag" },
+const DAYS: { id: Day; title: string }[] = [
+  { id: "friday", title: "Fredag" },
+  { id: "saturday", title: "Lördag" },
 ];
 
-const DEFAULT_SLIDER = sliderFromLikelihood("certain");
+/** 0% is leftmost and preselected. */
+const DEFAULT_SLIDER = sliderFromChoice("none");
+
+function deviceName(): string | null {
+  if (typeof localStorage === "undefined") return null;
+  return readDeviceName(localStorage, weekId());
+}
 
 function App() {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => deviceName() ?? "");
+  const [nameLocked, setNameLocked] = useState(() => Boolean(deviceName()));
   const [nameError, setNameError] = useState("");
   const [fridayValue, setFridayValue] = useState(DEFAULT_SLIDER);
   const [saturdayValue, setSaturdayValue] = useState(DEFAULT_SLIDER);
   const [people, setPeople] = useState<Person[]>([]);
   const [syncError, setSyncError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
   const mutatingRef = useRef(false);
+  const shareImageRef = useRef<{ key: string; blob: Promise<Blob> } | null>(null);
+  const restoredSlidersRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +62,16 @@ function App() {
         if (!cancelled) {
           setPeople(next);
           setSyncError("");
+
+          // A device that already voted this week gets its saved sliders
+          // back the first time the votes load.
+          const locked = deviceName();
+          const saved = locked ? choicesFor(next, locked) : null;
+          if (saved && !restoredSlidersRef.current) {
+            restoredSlidersRef.current = true;
+            setFridayValue(sliderFromChoice(saved.friday));
+            setSaturdayValue(sliderFromChoice(saved.saturday));
+          }
         }
       } catch {
         if (!cancelled) {
@@ -77,81 +92,79 @@ function App() {
   }, []);
 
   const result = useMemo(() => tally(people), [people]);
-  const trimmedName = normalizeName(name);
+  const winningVotes = useMemo(
+    () => (result.type === "waiting" ? [] : dayVotes(people, result.type)),
+    [people, result.type],
+  );
+  const unavailable = unavailableVoters(people);
+  const resultKey = JSON.stringify([result.type, winningVotes]);
 
-  function requireName(): string | null {
-    if (!trimmedName) {
+  // Render the share image ahead of time so the share sheet can open straight
+  // from the tap; phones refuse to share if the tap is too long ago.
+  useEffect(() => {
+    if (result.type === "waiting") {
+      shareImageRef.current = null;
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const node = resultsRef.current;
+      if (!node) return;
+      const blob = renderImage(node);
+      blob.catch(() => undefined);
+      shareImageRef.current = { key: resultKey, blob };
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [resultKey, result.type]);
+
+  async function handleShare() {
+    const node = resultsRef.current;
+    if (!node || result.type === "waiting") return;
+
+    setSharing(true);
+    try {
+      const cached =
+        shareImageRef.current?.key === resultKey ? shareImageRef.current.blob : null;
+      const blob = await (cached ?? renderImage(node)).catch(() => renderImage(node));
+      const day = result.type === "friday" ? "fredag" : "lordag";
+      await shareImage(blob, `vi-spelar-pa-${day}.png`);
+    } catch {
+      setSyncError("Kunde inte skapa bilden.");
+    } finally {
+      setSharing(false);
+    }
+  }
+
+  async function handleVote() {
+    const voter = (nameLocked ? deviceName() : null) ?? normalizeName(name);
+    if (!voter) {
       setNameError("Ange ett namn för att rösta.");
       nameInputRef.current?.focus();
-      return null;
+      return;
     }
 
     setNameError("");
-    setName(trimmedName);
-    return trimmedName;
-  }
-
-  async function handleDayVote(day: Day) {
-    const voter = requireName();
-    if (!voter) return;
-
-    const likelihood = likelihoodFromSlider(
-      day === "friday" ? fridayValue : saturdayValue,
-    );
-
+    setName(voter);
+    setSubmitting(true);
     mutatingRef.current = true;
     try {
-      setPeople(await submitDayVote(voter, day, likelihood));
+      setPeople(
+        await submitVote(
+          voter,
+          choiceFromSlider(fridayValue),
+          choiceFromSlider(saturdayValue),
+        ),
+      );
+      setName(claimDeviceName(localStorage, voter, weekId()));
+      setNameLocked(true);
+      restoredSlidersRef.current = true;
       setSyncError("");
     } catch {
       setSyncError("Kunde inte spara rösten.");
     } finally {
       mutatingRef.current = false;
-    }
-  }
-
-  async function handleRemoveDayVote(day: Day) {
-    const voter = requireName();
-    if (!voter) return;
-
-    mutatingRef.current = true;
-    try {
-      setPeople(await submitRemoveDayVote(voter, day));
-      setSyncError("");
-    } catch {
-      setSyncError("Kunde inte ta bort rösten.");
-    } finally {
-      mutatingRef.current = false;
-    }
-  }
-
-  async function handleUnavailableVote() {
-    const voter = requireName();
-    if (!voter) return;
-
-    mutatingRef.current = true;
-    try {
-      setPeople(await submitUnavailableVote(voter));
-      setSyncError("");
-    } catch {
-      setSyncError("Kunde inte spara rösten.");
-    } finally {
-      mutatingRef.current = false;
-    }
-  }
-
-  async function handleRemoveUnavailable() {
-    const voter = requireName();
-    if (!voter) return;
-
-    mutatingRef.current = true;
-    try {
-      setPeople(await submitRemoveUnavailable(voter));
-      setSyncError("");
-    } catch {
-      setSyncError("Kunde inte ta bort rösten.");
-    } finally {
-      mutatingRef.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -166,8 +179,12 @@ function App() {
 
   return (
     <main className="voting-screen">
-      <section className="voting-column" aria-label="Röstning">
-        {syncError ? <p className="sync-error">{syncError}</p> : null}
+      <header className="masthead">
+        <h1 className="masthead-title">
+          Ska vi spela
+          <br />
+          till helgen?
+        </h1>
         <label className="field">
           <span className="field-label">Namn</span>
           <input
@@ -178,19 +195,21 @@ function App() {
             autoComplete="name"
             placeholder="Ange namn här"
             value={name}
+            readOnly={nameLocked}
             aria-invalid={Boolean(nameError)}
-            aria-describedby={nameError ? "name-error" : undefined}
+            aria-describedby={
+              nameError ? "name-error" : nameLocked ? "name-locked" : undefined
+            }
             onChange={(event) => {
+              if (nameLocked) return;
               const nextName = event.target.value;
               setName(nextName);
               if (nameError) setNameError("");
 
-              const existing = findPerson(people, normalizeName(nextName));
-              if (existing?.friday) {
-                setFridayValue(sliderFromLikelihood(existing.friday));
-              }
-              if (existing?.saturday) {
-                setSaturdayValue(sliderFromLikelihood(existing.saturday));
+              const saved = choicesFor(people, normalizeName(nextName));
+              if (saved) {
+                setFridayValue(sliderFromChoice(saved.friday));
+                setSaturdayValue(sliderFromChoice(saved.saturday));
               }
             }}
           />
@@ -198,127 +217,106 @@ function App() {
             <p id="name-error" className="field-error">
               {nameError}
             </p>
+          ) : nameLocked ? (
+            <p id="name-locked" className="field-hint">
+              Den här enheten kan bara rösta som {name}.
+            </p>
           ) : null}
         </label>
+      </header>
 
-        {DAYS.map((day) => {
-          const value = sliderValue(day.id);
-          const canRemove = hasDayVote(people, trimmedName, day.id);
+      <Results
+        ref={resultsRef}
+        result={result}
+        votes={winningVotes}
+        sharing={sharing}
+        onShare={handleShare}
+      />
 
-          return (
-            <article className="card" key={day.id}>
-              <div className="card-section">
-                <h2 className="card-title">{day.title}</h2>
-                <p className="card-subtitle">{day.subtitle}</p>
-              </div>
+      <section className="voting-section" aria-label="Röstning">
+        {syncError ? <p className="sync-error">{syncError}</p> : null}
+        <div className="voting-cards">
+          {DAYS.map((day) => {
+            const value = sliderValue(day.id);
+            const choice = choiceFromSlider(value);
 
-              <div className="slider-section">
-                <input
-                  className="slider"
-                  type="range"
-                  min={0}
-                  max={SLIDER_MAX}
-                  step={1}
-                  value={value}
-                  style={
-                    {
-                      "--pct": `${fillPercentFromSlider(value)}%`,
-                    } as CSSProperties
-                  }
-                  aria-label={`${day.title}: hur troligt`}
-                  aria-valuetext={LIKELIHOOD_LABELS[likelihoodFromSlider(value)]}
-                  onChange={(event) => {
-                    setSliderValue(day.id, Number(event.target.value));
-                  }}
-                />
-                <div className="slider-labels">
-                  {LIKELIHOOD_OPTIONS.map((option, index) => (
-                    <button
-                      key={option}
-                      type="button"
-                      className={`slider-label${value === index ? " is-selected" : ""}`}
-                      onClick={() => setSliderValue(day.id, index)}
-                    >
-                      {LIKELIHOOD_LABELS[option]}
-                    </button>
+            return (
+              <article className={`card card-${day.id}`} key={day.id}>
+                <h2 className="card-title">
+                  Jag kan spela på{" "}
+                  <strong>
+                    {day.title} {weekendDateLabel(day.id)}
+                  </strong>
+                </h2>
+
+                <div className="slider-section">
+                  <input
+                    className="slider"
+                    type="range"
+                    min={0}
+                    max={SLIDER_MAX}
+                    step={1}
+                    value={value}
+                    style={
+                      {
+                        "--pct": `${fillPercentFromSlider(value)}%`,
+                      } as CSSProperties
+                    }
+                    aria-label={`${day.title}: hur troligt`}
+                    aria-valuetext={DAY_CHOICE_LABELS[choice]}
+                    onChange={(event) => {
+                      setSliderValue(day.id, Number(event.target.value));
+                    }}
+                  />
+                  <div className="slider-labels">
+                    {DAY_CHOICES.map((option, index) => (
+                      <button
+                        key={option}
+                        type="button"
+                        className={`slider-label${value === index ? " is-selected" : ""}`}
+                        onClick={() => setSliderValue(day.id, index)}
+                      >
+                        {DAY_CHOICE_LABELS[option]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="badge-row" aria-label={`Röster för ${day.title}`}>
+                  {dayVotes(people, day.id).map((vote) => (
+                    <span className="badge" key={`${day.id}-${vote.name}`}>
+                      {formatDayBadge(vote.name, vote.likelihood)}
+                    </span>
                   ))}
                 </div>
-              </div>
+              </article>
+            );
+          })}
 
-              <div className="button-row">
-                <button
-                  className="button"
-                  type="button"
-                  onClick={() => handleDayVote(day.id)}
-                >
-                  Rösta
-                </button>
-                {canRemove ? (
-                  <button
-                    className="button-secondary"
-                    type="button"
-                    onClick={() => handleRemoveDayVote(day.id)}
-                  >
-                    Ta bort
-                  </button>
-                ) : null}
-              </div>
-
-              <div className="badge-row" aria-label={`Röster för ${day.title}`}>
-                {dayVotes(people, day.id).map((vote) => (
-                  <span className="badge" key={`${day.id}-${vote.name}`}>
-                    {formatDayBadge(vote.name, vote.likelihood)}
+          {unavailable.length > 0 ? (
+            <article className="card card-none">
+              <h2 className="card-title">
+                Jag kan inte spela alls i helgen
+              </h2>
+              <div className="badge-row" aria-label="Kan inte spela">
+                {unavailable.map((voter) => (
+                  <span className="badge" key={`unavailable-${voter}`}>
+                    {voter}
                   </span>
                 ))}
               </div>
             </article>
-          );
-        })}
-
-        <div className="opt-out">
-          <div className="opt-out-header">
-            <p>🚫 Jag kan inte spela alls i helgen</p>
-            <div className="opt-out-actions">
-              <button
-                className="button-secondary"
-                type="button"
-                onClick={handleUnavailableVote}
-              >
-                Rösta
-              </button>
-              {hasUnavailableVote(people, trimmedName) ? (
-                <button
-                  className="button-secondary"
-                  type="button"
-                  onClick={() => handleRemoveUnavailable()}
-                >
-                  Ta bort
-                </button>
-              ) : null}
-            </div>
-          </div>
-          <div className="badge-row opt-out-badges" aria-label="Kan inte spela">
-            {unavailableVoters(people).map((voter) => (
-              <span className="badge" key={`unavailable-${voter}`}>
-                {voter}
-              </span>
-            ))}
-          </div>
+          ) : null}
         </div>
-      </section>
 
-      <section className="results" aria-live="polite" aria-label="Resultat">
-        {result.type === "waiting" ? (
-          <p className="results-waiting">Inväntar resultat</p>
-        ) : (
-          <>
-            <p className="results-kicker">Vi spelar på</p>
-            <p className="results-day">
-              {result.type === "friday" ? "Fredag" : "Lördag"}
-            </p>
-            <p className="results-names">{result.names.join(", ")}</p>
-          </>
-        )}
+        <button
+          className="button"
+          type="button"
+          onClick={handleVote}
+          disabled={submitting}
+        >
+          Rösta!
+        </button>
       </section>
     </main>
   );
