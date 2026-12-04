@@ -1,14 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  removeDayVote,
-  removeUnavailable,
-  voteForDay,
-  voteUnavailable,
+  castVote,
   votesForCurrentWeek,
   weekId,
-  type Day,
-  type Likelihood,
+  type DayChoice,
   type StoredVotes,
 } from "../src/votes.ts";
 
@@ -48,52 +44,16 @@ export function getVotes(): Promise<StoredVotes> {
   return withLock(currentState);
 }
 
-export function applyDayVote(
+export function applyVote(
   name: string,
-  day: Day,
-  likelihood: Likelihood,
+  friday: DayChoice,
+  saturday: DayChoice,
 ): Promise<StoredVotes> {
   return withLock(() => {
     const current = currentState();
     const next = {
       weekId: weekId(),
-      people: voteForDay(current.people, name, day, likelihood),
-    };
-    writeState(next);
-    return next;
-  });
-}
-
-export function applyUnavailableVote(name: string): Promise<StoredVotes> {
-  return withLock(() => {
-    const current = currentState();
-    const next = {
-      weekId: weekId(),
-      people: voteUnavailable(current.people, name),
-    };
-    writeState(next);
-    return next;
-  });
-}
-
-export function applyRemoveDayVote(name: string, day: Day): Promise<StoredVotes> {
-  return withLock(() => {
-    const current = currentState();
-    const next = {
-      weekId: weekId(),
-      people: removeDayVote(current.people, name, day),
-    };
-    writeState(next);
-    return next;
-  });
-}
-
-export function applyRemoveUnavailable(name: string): Promise<StoredVotes> {
-  return withLock(() => {
-    const current = currentState();
-    const next = {
-      weekId: weekId(),
-      people: removeUnavailable(current.people, name),
+      people: castVote(current.people, name, friday, saturday),
     };
     writeState(next);
     return next;

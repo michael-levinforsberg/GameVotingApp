@@ -1,133 +1,149 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  castVote,
+  choiceFromSlider,
+  choicesFor,
   dayVotes,
   formatDayBadge,
-  hasDayVote,
-  hasUnavailableVote,
-  likelihoodFromSlider,
-  removeDayVote,
-  removeUnavailable,
+  sliderFromChoice,
   tally,
   unavailableVoters,
-  voteForDay,
-  voteUnavailable,
   votersFor,
   votesForCurrentWeek,
+  weekendDateLabel,
   weekId,
+  type DayChoice,
+  type Person,
 } from "./votes.ts";
 
-test("stores a vote and lists the name on that day", () => {
-  const people = voteForDay([], "Alex", "friday", "certain");
+function vote(
+  people: Person[],
+  name: string,
+  friday: DayChoice,
+  saturday: DayChoice = "none",
+): Person[] {
+  return castVote(people, name, friday, saturday);
+}
+
+test("one vote covers both days", () => {
+  const people = vote([], "Mia", "maybe", "certain");
+  assert.deepEqual(dayVotes(people, "friday"), [{ name: "Mia", likelihood: "maybe" }]);
+  assert.deepEqual(dayVotes(people, "saturday"), [
+    { name: "Mia", likelihood: "certain" },
+  ]);
+  assert.deepEqual(unavailableVoters(people), []);
+});
+
+test("0% on one day leaves that day without a vote", () => {
+  const people = vote([], "Alex", "certain", "none");
   assert.deepEqual(votersFor(people, "friday"), ["Alex"]);
   assert.deepEqual(votersFor(people, "saturday"), []);
+  assert.deepEqual(unavailableVoters(people), []);
 });
 
-test("updates an existing vote instead of duplicating the name", () => {
-  const first = voteForDay([], "Alex", "friday", "miracle");
-  const people = voteForDay(first, "alex", "friday", "certain");
-  assert.equal(people.length, 1);
-  assert.equal(people[0]?.friday, "certain");
-  assert.equal(people[0]?.name, "alex");
-});
-
-test("lets the same person vote for both days", () => {
-  const friday = voteForDay([], "Mia", "friday", "maybe");
-  const people = voteForDay(friday, "Mia", "saturday", "miracle");
-  assert.deepEqual(votersFor(people, "friday"), ["Mia"]);
-  assert.deepEqual(votersFor(people, "saturday"), ["Mia"]);
-});
-
-test("unavailable vote removes day badges", () => {
-  const voted = voteForDay([], "Kim", "saturday", "certain");
-  const people = voteUnavailable(voted, "Kim");
-  assert.equal(people[0]?.unavailable, true);
+test("0% on both days puts the name in the can't-play list", () => {
+  const people = vote([], "Kim", "none", "none");
+  assert.deepEqual(unavailableVoters(people), ["Kim"]);
+  assert.deepEqual(votersFor(people, "friday"), []);
   assert.deepEqual(votersFor(people, "saturday"), []);
+});
+
+test("voting again replaces the earlier vote instead of duplicating the name", () => {
+  let people = vote([], "Kim", "none", "none");
+  people = vote(people, "kim", "probably", "none");
+  assert.equal(people.length, 1);
+  assert.equal(people[0]?.name, "kim");
+  assert.equal(people[0]?.unavailable, false);
+  assert.deepEqual(votersFor(people, "friday"), ["kim"]);
+
+  people = vote(people, "Kim", "none", "none");
+  assert.deepEqual(votersFor(people, "friday"), []);
   assert.deepEqual(unavailableVoters(people), ["Kim"]);
 });
 
-test("results show the day with more votes", () => {
-  let people = voteForDay([], "A", "friday", "maybe");
-  people = voteForDay(people, "B", "friday", "maybe");
-  people = voteForDay(people, "C", "saturday", "maybe");
+test("returning voters get their saved slider positions", () => {
+  let people = vote([], "Mia", "none", "maybe");
+  people = vote(people, "Kim", "none", "none");
+  assert.deepEqual(choicesFor(people, "mia"), { friday: "none", saturday: "maybe" });
+  assert.deepEqual(choicesFor(people, "Kim"), { friday: "none", saturday: "none" });
+  assert.equal(choicesFor(people, "Nobody"), null);
+});
 
-  assert.deepEqual(tally(people), {
-    type: "friday",
-    names: ["A", "B"],
-  });
+test("results show the day with more votes", () => {
+  let people = vote([], "A", "maybe");
+  people = vote(people, "B", "maybe");
+  people = vote(people, "C", "none", "maybe");
+
+  assert.deepEqual(tally(people), { type: "friday", names: ["A", "B"] });
 });
 
 test("results wait until a day has at least two votes", () => {
   assert.equal(tally([]).type, "waiting");
+  assert.equal(tally(vote([], "A", "certain")).type, "waiting");
 
-  const oneVote = voteForDay([], "A", "friday", "certain");
-  assert.equal(tally(oneVote).type, "waiting");
-
-  let tiedOnce = voteForDay([], "A", "friday", "certain");
-  tiedOnce = voteForDay(tiedOnce, "B", "saturday", "certain");
+  let tiedOnce = vote([], "A", "certain");
+  tiedOnce = vote(tiedOnce, "B", "none", "certain");
   assert.equal(tally(tiedOnce).type, "waiting");
 });
 
-test("a tied vote count is broken by slider strength toward 100%", () => {
-  let people = voteForDay([], "A", "friday", "certain");
-  people = voteForDay(people, "B", "friday", "maybe");
-  people = voteForDay(people, "C", "saturday", "maybe");
-  people = voteForDay(people, "D", "saturday", "miracle");
+test("people who can't play don't count toward a day", () => {
+  let people = vote([], "A", "certain");
+  people = vote(people, "B", "none", "none");
+  people = vote(people, "C", "none", "none");
+  assert.equal(tally(people).type, "waiting");
+});
 
-  assert.deepEqual(tally(people), {
-    type: "friday",
-    names: ["A", "B"],
-  });
+test("a tied vote count is broken by slider strength toward 100%", () => {
+  let people = vote([], "A", "certain");
+  people = vote(people, "B", "maybe");
+  people = vote(people, "C", "none", "maybe");
+  people = vote(people, "D", "none", "lessLikely");
+
+  assert.deepEqual(tally(people), { type: "friday", names: ["A", "B"] });
 });
 
 test("results wait when vote count and slider strength are both tied", () => {
-  let people = voteForDay([], "A", "friday", "certain");
-  people = voteForDay(people, "B", "friday", "miracle");
-  people = voteForDay(people, "C", "saturday", "maybe");
-  people = voteForDay(people, "D", "saturday", "maybe");
+  let people = vote([], "A", "certain");
+  people = vote(people, "B", "lessLikely");
+  people = vote(people, "C", "none", "maybe");
+  people = vote(people, "D", "none", "probably");
 
   assert.equal(tally(people).type, "waiting");
 });
 
-test("slider snaps to the five labeled options", () => {
-  assert.equal(likelihoodFromSlider(0), "miracle");
-  assert.equal(likelihoodFromSlider(1), "lessLikely");
-  assert.equal(likelihoodFromSlider(2), "maybe");
-  assert.equal(likelihoodFromSlider(3), "probably");
-  assert.equal(likelihoodFromSlider(4), "certain");
+test("slider snaps to the five labeled options with 0% leftmost", () => {
+  assert.equal(choiceFromSlider(0), "none");
+  assert.equal(choiceFromSlider(1), "lessLikely");
+  assert.equal(choiceFromSlider(2), "maybe");
+  assert.equal(choiceFromSlider(3), "probably");
+  assert.equal(choiceFromSlider(4), "certain");
+  assert.equal(sliderFromChoice(null), 0);
+  assert.equal(sliderFromChoice("certain"), 4);
 });
 
 test("day badges include the chosen slider option", () => {
-  const people = voteForDay([], "Alex", "friday", "maybe");
-  assert.deepEqual(dayVotes(people, "friday"), [
-    { name: "Alex", likelihood: "maybe" },
-  ]);
+  assert.equal(formatDayBadge("Alex", "lessLikely"), "Alex: Mindre troligt");
   assert.equal(formatDayBadge("Alex", "maybe"), "Alex: Kanske");
   assert.equal(formatDayBadge("Alex", "probably"), "Alex: Förmodligen");
   assert.equal(formatDayBadge("Alex", "certain"), "Alex: 100%");
 });
 
-test("removes a day vote without affecting the other day", () => {
-  let people = voteForDay([], "Mia", "friday", "certain");
-  people = voteForDay(people, "Mia", "saturday", "maybe");
-  people = removeDayVote(people, "Mia", "friday");
-
-  assert.equal(hasDayVote(people, "Mia", "friday"), false);
-  assert.equal(hasDayVote(people, "Mia", "saturday"), true);
-  assert.deepEqual(votersFor(people, "friday"), []);
+test("old 'Mirakel' votes are kept as the lowest yes-vote", () => {
+  const next = votesForCurrentWeek(
+    {
+      weekId: "2026-09-07",
+      people: [{ name: "Alex", friday: "miracle", saturday: null, unavailable: false }],
+    },
+    new Date(2026, 8, 10),
+  );
+  assert.equal(next.people[0]?.friday, "lessLikely");
 });
 
-test("removing the last vote drops the person", () => {
-  const voted = voteForDay([], "Alex", "friday", "maybe");
-  const people = removeDayVote(voted, "Alex", "friday");
-  assert.deepEqual(people, []);
-});
-
-test("removes an unavailable vote", () => {
-  const voted = voteUnavailable([], "Kim");
-  const people = removeUnavailable(voted, "Kim");
-  assert.equal(hasUnavailableVote(people, "Kim"), false);
-  assert.deepEqual(people, []);
+test("card dates are this week's Friday and Saturday", () => {
+  assert.equal(weekendDateLabel("friday", new Date(2026, 8, 21)), "25 september");
+  assert.equal(weekendDateLabel("saturday", new Date(2026, 8, 24)), "26 september");
+  assert.equal(weekendDateLabel("saturday", new Date(2026, 8, 27)), "26 september");
 });
 
 test("week ids start on Monday", () => {
