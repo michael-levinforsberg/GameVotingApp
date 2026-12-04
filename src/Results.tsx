@@ -1,9 +1,9 @@
 import { forwardRef } from "react";
 import fridayBack from "./assets/results/friday-back.jpg";
 import fridayFront from "./assets/results/friday-front.jpg";
-import saturdayBack from "./assets/results/saturday-back.png";
+import saturdayBack from "./assets/results/saturday-back.jpg";
 import saturdayFront from "./assets/results/saturday-front.jpg";
-import waitingImage from "./assets/results/waiting.png";
+import waitingImage from "./assets/results/waiting.jpg";
 import shareIcon from "./assets/share-icon.svg";
 import { formatDayBadge, type DayVote, type Result } from "./votes";
 

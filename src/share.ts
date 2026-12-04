@@ -11,12 +11,29 @@ export function prefersShareSheet(): boolean {
   return isPhoneOrTablet || isIPadOS;
 }
 
+async function imagesReady(node: HTMLElement): Promise<void> {
+  await Promise.all(
+    Array.from(node.querySelectorAll("img"), (img) =>
+      img.decode().catch(() => undefined),
+    ),
+  );
+}
+
 export async function renderImage(node: HTMLElement): Promise<Blob> {
-  const blob = await toBlob(node, {
+  await document.fonts.ready;
+  await imagesReady(node);
+
+  const options = {
     pixelRatio: 2,
-    filter: (element) =>
+    filter: (element: Node) =>
       !(element instanceof HTMLElement && "shareExclude" in element.dataset),
-  });
+  };
+
+  // Safari/WebKit leaves <img> inside the SVG snapshot blank on the first
+  // draw because it hasn't decoded them yet. A throwaway first render warms
+  // that up so the second one includes the polaroid photos.
+  await toBlob(node, options).catch(() => null);
+  const blob = await toBlob(node, options);
   if (!blob) throw new Error("render-failed");
   return blob;
 }

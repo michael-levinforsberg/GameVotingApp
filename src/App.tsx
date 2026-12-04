@@ -109,7 +109,7 @@ function App() {
     const timer = window.setTimeout(() => {
       const node = resultsRef.current;
       if (!node) return;
-      const blob = document.fonts.ready.then(() => renderImage(node));
+      const blob = renderImage(node);
       blob.catch(() => undefined);
       shareImageRef.current = { key: resultKey, blob };
     }, 300);
