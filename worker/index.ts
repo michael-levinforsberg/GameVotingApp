@@ -1,35 +1,56 @@
+import { DurableObject } from "cloudflare:workers";
 import {
   castVote,
   isDayChoice,
   normalizeName,
   votesForCurrentWeek,
   weekId,
+  type DayChoice,
   type StoredVotes,
 } from "../src/votes";
 
 export interface Env {
   ASSETS: Fetcher;
+  /** Old vote storage. Only read once, to move existing votes into VoteStore. */
   VOTES: KVNamespace;
+  VOTE_STORE: DurableObjectNamespace<VoteStore>;
 }
 
 const STATE_KEY = "state";
 
-/** Reads the stored votes, starting a fresh week when the stored one is old. */
-async function readState(env: Env): Promise<StoredVotes> {
-  const raw = await env.VOTES.get(STATE_KEY, "json");
-  const next = votesForCurrentWeek(raw);
-  await env.VOTES.put(STATE_KEY, JSON.stringify(next));
-  return next;
-}
+/**
+ * Holds all votes in one strongly consistent place. A Durable Object handles
+ * one request at a time, so two votes can never overwrite each other (KV is
+ * eventually consistent and lost votes when reads were stale).
+ */
+export class VoteStore extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    void ctx.blockConcurrencyWhile(async () => {
+      if ((await ctx.storage.get(STATE_KEY)) !== undefined) return;
+      const legacy = await env.VOTES.get(STATE_KEY, "json");
+      await ctx.storage.put(STATE_KEY, votesForCurrentWeek(legacy));
+    });
+  }
 
-async function writeState(env: Env, people: StoredVotes["people"]): Promise<StoredVotes> {
-  const next = { weekId: weekId(), people };
-  await env.VOTES.put(STATE_KEY, JSON.stringify(next));
-  return next;
+  /** Read-only: the weekly reset is worked out on read, nothing is written. */
+  async getVotes(): Promise<StoredVotes> {
+    return votesForCurrentWeek(await this.ctx.storage.get(STATE_KEY));
+  }
+
+  async vote(name: string, friday: DayChoice, saturday: DayChoice): Promise<StoredVotes> {
+    const current = await this.getVotes();
+    const next: StoredVotes = {
+      weekId: weekId(),
+      people: castVote(current.people, name, friday, saturday),
+    };
+    await this.ctx.storage.put(STATE_KEY, next);
+    return next;
+  }
 }
 
 function json(data: unknown, status = 200): Response {
-  return Response.json(data, { status });
+  return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 async function parseBody(request: Request): Promise<Record<string, unknown>> {
@@ -47,8 +68,10 @@ async function handleApi(request: Request, env: Env, pathname: string): Promise<
     return json({ error: "Hittades inte." }, 404);
   }
 
+  const store = env.VOTE_STORE.get(env.VOTE_STORE.idFromName("votes"));
+
   if (request.method === "GET") {
-    return json(await readState(env));
+    return json(await store.getVotes());
   }
 
   if (request.method === "POST") {
@@ -58,10 +81,7 @@ async function handleApi(request: Request, env: Env, pathname: string): Promise<
       return json({ error: "Ogiltig röst." }, 400);
     }
 
-    const current = await readState(env);
-    return json(
-      await writeState(env, castVote(current.people, name, body.friday, body.saturday)),
-    );
+    return json(await store.vote(name, body.friday, body.saturday));
   }
 
   return json({ error: "Hittades inte." }, 404);
