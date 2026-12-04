@@ -116,6 +116,10 @@ export function sliderStrength(votes: DayVote[]): number {
   );
 }
 
+export function certainVoteCount(votes: DayVote[]): number {
+  return votes.filter((vote) => vote.likelihood === "certain").length;
+}
+
 export function tally(people: Person[]): Result {
   const fridayVotes = dayVotes(people, "friday");
   const saturdayVotes = dayVotes(people, "saturday");
@@ -142,6 +146,17 @@ export function tally(people: Person[]): Result {
   }
 
   if (saturdayStrength > fridayStrength) {
+    return { type: "saturday", names: saturdayVotes.map((vote) => vote.name) };
+  }
+
+  const fridayCertain = certainVoteCount(fridayVotes);
+  const saturdayCertain = certainVoteCount(saturdayVotes);
+
+  if (fridayCertain > saturdayCertain) {
+    return { type: "friday", names: fridayVotes.map((vote) => vote.name) };
+  }
+
+  if (saturdayCertain > fridayCertain) {
     return { type: "saturday", names: saturdayVotes.map((vote) => vote.name) };
   }
 
@@ -219,6 +234,37 @@ export function mondayOfWeek(date: Date): Date {
   const daysSinceMonday = day === 0 ? 6 : day - 1;
   local.setDate(local.getDate() - daysSinceMonday);
   return local;
+}
+
+const SWEDISH_MONTHS = [
+  "januari",
+  "februari",
+  "mars",
+  "april",
+  "maj",
+  "juni",
+  "juli",
+  "augusti",
+  "september",
+  "oktober",
+  "november",
+  "december",
+] as const;
+
+export function formatSwedishDayMonth(date: Date): string {
+  return `${date.getDate()} ${SWEDISH_MONTHS[date.getMonth()]}`;
+}
+
+export function dateForWeekendDay(day: Day, now: Date = new Date()): Date {
+  const monday = mondayOfWeek(now);
+  const weekend = new Date(monday);
+  weekend.setDate(monday.getDate() + (day === "friday" ? 4 : 5));
+  return weekend;
+}
+
+export function weekendDayTitle(day: Day, now: Date = new Date()): string {
+  const label = day === "friday" ? "Fredag" : "Lördag";
+  return `🎮 ${label} ${formatSwedishDayMonth(dateForWeekendDay(day, now))}`;
 }
 
 export function weekId(date: Date = new Date()): string {

@@ -25,3 +25,9 @@ dist-ssr
 
 # Shared vote storage
 data/
+
+# Cloudflare
+.wrangler
+.dev.vars
+.env
+.env.*

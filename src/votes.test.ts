@@ -14,6 +14,7 @@ import {
   voteUnavailable,
   votersFor,
   votesForCurrentWeek,
+  weekendDayTitle,
   weekId,
 } from "./votes.ts";
 
@@ -80,11 +81,23 @@ test("a tied vote count is broken by slider strength toward 100%", () => {
   });
 });
 
-test("results wait when vote count and slider strength are both tied", () => {
+test("equal slider strength is broken by more 100% votes", () => {
   let people = voteForDay([], "A", "friday", "certain");
   people = voteForDay(people, "B", "friday", "miracle");
   people = voteForDay(people, "C", "saturday", "maybe");
   people = voteForDay(people, "D", "saturday", "maybe");
+
+  assert.deepEqual(tally(people), {
+    type: "friday",
+    names: ["A", "B"],
+  });
+});
+
+test("results wait when vote count, slider strength, and 100% votes are all tied", () => {
+  let people = voteForDay([], "A", "friday", "certain");
+  people = voteForDay(people, "B", "friday", "miracle");
+  people = voteForDay(people, "C", "saturday", "certain");
+  people = voteForDay(people, "D", "saturday", "miracle");
 
   assert.equal(tally(people).type, "waiting");
 });
@@ -134,6 +147,18 @@ test("week ids start on Monday", () => {
   assert.equal(weekId(new Date(2026, 8, 7)), "2026-09-07");
   assert.equal(weekId(new Date(2026, 8, 9)), "2026-09-07");
   assert.equal(weekId(new Date(2026, 8, 6)), "2026-08-31");
+});
+
+test("weekend day titles use this week's Friday and Saturday", () => {
+  const midweek = new Date(2026, 8, 9);
+  assert.equal(weekendDayTitle("friday", midweek), "🎮 Fredag 11 september");
+  assert.equal(weekendDayTitle("saturday", midweek), "🎮 Lördag 12 september");
+});
+
+test("weekend day titles follow a week that spans months", () => {
+  const lateSeptember = new Date(2026, 8, 28);
+  assert.equal(weekendDayTitle("friday", lateSeptember), "🎮 Fredag 2 oktober");
+  assert.equal(weekendDayTitle("saturday", lateSeptember), "🎮 Lördag 3 oktober");
 });
 
 test("keeps votes during the same week", () => {
