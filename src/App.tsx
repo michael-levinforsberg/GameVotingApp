@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { fetchPeople, submitVote } from "./api";
+import { claimDeviceName, readDeviceName } from "./deviceName";
 import Results from "./Results";
 import { renderImage, shareImage } from "./share";
 import {
@@ -16,6 +17,7 @@ import {
   tally,
   unavailableVoters,
   weekendDateLabel,
+  weekId,
   type Day,
   type Person,
 } from "./votes";
@@ -28,8 +30,14 @@ const DAYS: { id: Day; title: string }[] = [
 /** 0% is leftmost and preselected. */
 const DEFAULT_SLIDER = sliderFromChoice("none");
 
+function deviceName(): string | null {
+  if (typeof localStorage === "undefined") return null;
+  return readDeviceName(localStorage, weekId());
+}
+
 function App() {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => deviceName() ?? "");
+  const [nameLocked, setNameLocked] = useState(() => Boolean(deviceName()));
   const [nameError, setNameError] = useState("");
   const [fridayValue, setFridayValue] = useState(DEFAULT_SLIDER);
   const [saturdayValue, setSaturdayValue] = useState(DEFAULT_SLIDER);
@@ -41,6 +49,7 @@ function App() {
   const resultsRef = useRef<HTMLElement>(null);
   const mutatingRef = useRef(false);
   const shareImageRef = useRef<{ key: string; blob: Promise<Blob> } | null>(null);
+  const restoredSlidersRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +62,16 @@ function App() {
         if (!cancelled) {
           setPeople(next);
           setSyncError("");
+
+          // A device that already voted this week gets its saved sliders
+          // back the first time the votes load.
+          const locked = deviceName();
+          const saved = locked ? choicesFor(next, locked) : null;
+          if (saved && !restoredSlidersRef.current) {
+            restoredSlidersRef.current = true;
+            setFridayValue(sliderFromChoice(saved.friday));
+            setSaturdayValue(sliderFromChoice(saved.saturday));
+          }
         }
       } catch {
         if (!cancelled) {
@@ -117,7 +136,7 @@ function App() {
   }
 
   async function handleVote() {
-    const voter = normalizeName(name);
+    const voter = (nameLocked ? deviceName() : null) ?? normalizeName(name);
     if (!voter) {
       setNameError("Ange ett namn för att rösta.");
       nameInputRef.current?.focus();
@@ -136,6 +155,9 @@ function App() {
           choiceFromSlider(saturdayValue),
         ),
       );
+      setName(claimDeviceName(localStorage, voter, weekId()));
+      setNameLocked(true);
+      restoredSlidersRef.current = true;
       setSyncError("");
     } catch {
       setSyncError("Kunde inte spara rösten.");
@@ -172,9 +194,13 @@ function App() {
             autoComplete="name"
             placeholder="Ange namn här"
             value={name}
+            readOnly={nameLocked}
             aria-invalid={Boolean(nameError)}
-            aria-describedby={nameError ? "name-error" : undefined}
+            aria-describedby={
+              nameError ? "name-error" : nameLocked ? "name-locked" : undefined
+            }
             onChange={(event) => {
+              if (nameLocked) return;
               const nextName = event.target.value;
               setName(nextName);
               if (nameError) setNameError("");
@@ -189,6 +215,10 @@ function App() {
           {nameError ? (
             <p id="name-error" className="field-error">
               {nameError}
+            </p>
+          ) : nameLocked ? (
+            <p id="name-locked" className="field-hint">
+              Den här enheten kan bara rösta som {name}.
             </p>
           ) : null}
         </label>

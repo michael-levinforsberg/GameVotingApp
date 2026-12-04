@@ -3,15 +3,15 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "homepage": "https://michael-levinforsberg.github.io/GameVotingApp",
+  "homepage": "https://game-voting-app.f4hmqq9cmv.workers.dev",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test src/votes.test.ts",
+    "test": "node --test src/votes.test.ts src/deviceName.test.ts",
     "start": "node server/prod.ts",
-    "deploy": "tsc -b && vite build --base /GameVotingApp/ && gh-pages -d dist -t"
+    "deploy": "tsc -b && vite build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource/bagel-fat-one": "^5.3.0",
@@ -29,6 +29,7 @@
     "gh-pages": "^6.3.0",
     "oxlint": "^1.79.0",
     "typescript": "~6.0.2",
-    "vite": "^8.2.2"
+    "vite": "^8.2.2",
+    "wrangler": "^4.128.0"
   }
 }
