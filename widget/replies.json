@@ -1,0 +1,6 @@
+{"https://game-voting-app.f4hmqq9cmv.workers.dev/api/votes": {"weekId": "2026-12-14", "people": [
+  {"name": "Anna", "friday": "certain", "saturday": "maybe", "unavailable": false},
+  {"name": "Erik", "friday": "probably", "saturday": null, "unavailable": false},
+  {"name": "Sara", "friday": null, "saturday": "certain", "unavailable": false},
+  {"name": "Olle", "friday": null, "saturday": null, "unavailable": true}
+]}}

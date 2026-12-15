@@ -1,0 +1,8 @@
+{"level": 4, "use": "personal", "core": "which day this weekend's game night is decided for (Friday or Saturday, with its date), or that there is no result yet", "asked": "", "theme": false, "build": "bike",
+"things": ["calendar day tile", "ticket stub", "game controller", "dice", "neon sign", "polaroid photo"],
+"ideas": [
+ {"name": "Calendar tile", "body": "a big tear-off calendar tile in deep violet with white weekday and date number", "holds": "tile shows the decided weekday and date; waiting shows an empty faint tile with a dash", "detail": "no voter names", "own": false, "ground": "#1F1B3A #FFFFFF #7C5CFF #F2F0FA, dark #141226", "type": "rounded", "rows": "none, Friday and Saturday as two tiles in medium", "fit": 5, "calm": false},
+ {"name": "Ticket stub", "body": "a game-night ticket with a punched edge, coral on cream", "holds": "ticket face prints the day and date", "detail": "no seat or names", "own": false, "ground": "#FFF4EC #FF6B4A #2A1A14, dark #2A1A14", "type": "rounded", "rows": "none", "fit": 4, "calm": false},
+ {"name": "Two day lamps", "body": "two round lamps Fri and Sat side by side, the chosen one lit lime on near-black", "holds": "the lit lamp is the decided day; both dim while waiting", "detail": "no counts", "own": false, "ground": "#111318 #C6F432 #2A2E38, dark #111318", "type": "default", "rows": "none", "fit": 4, "calm": false},
+ {"name": "Plain card", "body": "white card, black ink, one violet accent on the day word", "holds": "big day word leads, date under it", "detail": "nothing else", "own": false, "ground": "#FFFFFF #111111 #6B4EFF, dark #1C1C1E", "type": "default", "rows": "none", "fit": 4, "calm": true}
+]}
